@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "MCP-server til sejlere i danske farvande: vind, bølger, strøm, vandstand og farvandsefterretninger fra DMI og Niord.",
   "license": "MIT",
-  "author": "Oliver Løbel",
+  "author": "Martin Løbel",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Bilmpz/weathersailing.mcp.git"
