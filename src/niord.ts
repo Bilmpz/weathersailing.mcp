@@ -5,7 +5,7 @@ import { MINUTE, isObject, type JsonFetcher } from "./http.js";
  * Niord is the Danish system for navigational warnings (NW) and Notices to Mariners (NM).
  * The second address is the one it was published under earlier, kept as a fallback.
  */
-export const NIORD_BASES = ["https://niord.brs2.dk", "https://nautiskinformation.soefartsstyrelsen.dk"];
+export const NIORD_BASES = ["https://niord.dma.dk", "https://nautiskinformation.soefartsstyrelsen.dk"];
 const SOURCE = "Niord";
 const MESSAGES_PATH = "/rest/public/v1/messages";
 

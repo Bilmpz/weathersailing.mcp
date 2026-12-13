@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { nearestStations, parseObservations, parseStations, readingsNear, seaLevelParameter, summarise } from "../src/dmi/ocean.js";
 import { SourceError } from "../src/http.js";
-import { htmlToText, messagesUrl, noticesNear, parseMessage, typeLabel } from "../src/niord.js";
+import { NIORD_BASES, htmlToText, messagesUrl, noticesNear, parseMessage, typeLabel } from "../src/niord.js";
 import { AREA, CABLE, FAR, GENERAL, LEVELS, MESSAGE, POSITION, STATIONS, fakeHttp } from "./fixtures.js";
 
 const { lat, lon } = POSITION;
@@ -77,7 +77,7 @@ test("asks Niord for the area, falls back to the older address, and sorts by dis
     "https://niord.example/rest/public/v1/messages?lang=da&dateFormat=ISO_8601&wkt=POLYGON((10.2117%2055.0000%2C%2013.7883%2055.0000%2C%2013.7883%2057.0000%2C%2010.2117%2057.0000%2C%2010.2117%2055.0000))&mainType=NW",
   );
   const http = fakeHttp({
-    "niord.brs2.dk": new SourceError("Niord", "kunne ikke nås"),
+    "niord.dma.dk": new SourceError("Niord", "kunne ikke nås"),
     "nautiskinformation.soefartsstyrelsen.dk": [FAR, CABLE, GENERAL, MESSAGE, AREA, "skrammel"],
   });
   const result = await noticesNear(lat, lon, 30, "all", http);
@@ -89,4 +89,44 @@ test("asks Niord for the area, falls back to the older address, and sorts by dis
   assert.match(http.calls[2] ?? "", /^https:\/\/nautiskinformation\.soefartsstyrelsen\.dk.*mainType=NM$/);
   assert.equal((await noticesNear(lat, lon, 30, "all", fakeHttp({ "/rest/": { messages: [MESSAGE] } }))).near.length, 1);
   await assert.rejects(noticesNear(lat, lon, 30, "all", fakeHttp({ "/rest/": { fejl: true } })), /uventet svar/);
+});
+
+test("reads notices from Niord's public server, not the test server", async () => {
+  assert.equal(NIORD_BASES[0], "https://niord.dma.dk");
+  assert.ok(!NIORD_BASES.some((base) => base.includes("brs2")), "niord.brs2.dk only serves messages marked TEST DATA");
+
+  // Shortened from a real answer from niord.dma.dk, December 2026.
+  const live = {
+    id: "ce483c6a-9d3f-4c82-97de-8797c65abeb2",
+    created: "2026-12-08T12:18:18.000+00:00",
+    shortId: "NM-1206-26",
+    mainType: "NM",
+    type: "PERMANENT_NOTICE",
+    status: "PUBLISHED",
+    areas: [{ id: 473, parent: { id: 453, descs: [{ lang: "da", name: "Danmark" }] }, descs: [{ lang: "da", name: "Sundet" }] }],
+    publishDateFrom: "2026-12-08T13:38:37.000+00:00",
+    parts: [
+      {
+        indexNo: 0,
+        type: "DETAILS",
+        geometry: {
+          type: "FeatureCollection",
+          features: [{ type: "Feature", geometry: { type: "Point", coordinates: [12.4588, 56.096183333333336] }, properties: { "name:0:da": "Hornbæk Havn" } }],
+        },
+        descs: [{ lang: "da", subject: "Normal dybde", details: "<p></p>\n<ul class=\"positions\">\n<li>56&deg; 05,771'N - 012&deg; 27,528'E, Hornb&aelig;k Havn.</li>\n</ul>\n<p></p>" }],
+        hideSubject: true,
+      },
+    ],
+    descs: [{ lang: "da", title: "Danmark. Sundet. Hornbæk Havn. Normal dybde.", vicinity: "Hornbæk Havn" }],
+  };
+  const http = fakeHttp({ "niord.dma.dk": [live] });
+  const result = await noticesNear(lat, lon, 30, "all", http);
+  assert.ok(http.calls.some((url) => url.startsWith("https://niord.dma.dk/rest/public/v1/messages?")));
+  const notice = result.near[0];
+  assert.equal(notice?.id, "NM-1206-26");
+  assert.equal(notice?.title, "Danmark. Sundet. Hornbæk Havn. Normal dybde.");
+  assert.deepEqual(notice?.areas, ["Sundet, Danmark"]);
+  assert.equal(notice?.details, "56° 05,771'N - 012° 27,528'E, Hornbæk Havn.");
+  assert.equal(notice?.publishedAt, "2026-12-08T13:38:37.000Z");
+  assert.ok((notice?.distanceKm ?? 0) > 10 && (notice?.distanceKm ?? 99) < 15, `notice is ${notice?.distanceKm} km away`);
 });
